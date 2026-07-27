@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>fans live</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, sans-serif; }
+        body { background-color: #000; color: #fff; overflow: hidden; }
+
+        #setup-screen {
+            position: absolute; top: 0; left: 0; width: 100vw; height: 100vh;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            background: linear-gradient(135deg, #1e1e1e, #000); z-index: 100;
+        }
+        h1 { font-size: 2.5rem; margin-bottom: 30px; color: #fff; font-weight: 800; font-style: italic; }
+        input {
+            width: 80%; max-width: 300px; padding: 15px; border-radius: 10px;
+            border: none; outline: none; font-size: 1.1rem; text-align: center;
+            margin-bottom: 20px; background: rgba(255,255,255,0.2); color: #fff;
+        }
+        input::placeholder { color: #ccc; }
+        button.start-btn {
+            background-color: #ff3b30; color: white; border: none;
+            padding: 15px 30px; font-size: 1.2rem; border-radius: 25px;
+            font-weight: bold; width: 80%; max-width: 300px;
+        }
+
+        #countdown-screen {
+            display: none; position: absolute; top: 0; left: 0; width: 100vw; height: 100vh;
+            background-color: #000; z-index: 200;
+            flex-direction: column; justify-content: center; align-items: center;
+        }
+        .countdown-number {
+            font-size: 8rem; font-weight: bold; color: #fff;
+            animation: popIn 1s infinite;
+        }
+        @keyframes popIn {
+            0% { transform: scale(0.5); opacity: 0; }
+            50% { transform: scale(1.2); opacity: 1; }
+            100% { transform: scale(1); opacity: 0; }
+        }
+
+        #live-screen { display: none; position: relative; width: 100vw; height: 100vh; }
+        
+        #hidden-video { display: none; }
+        #camera-canvas {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            object-fit: cover; z-index: 0;
+        }
+
+        .overlay-top {
+            position: absolute; top: 0; left: 0; width: 100%; height: 150px;
+            background: linear-gradient(to bottom, rgba(0,0,0,0.6), transparent); z-index: 1;
+        }
+        .overlay-bottom {
+            position: absolute; bottom: 0; left: 0; width: 100%; height: 250px;
+            background: linear-gradient(to top, rgba(0,0,0,0.7), transparent); z-index: 1; pointer-events: none;
+        }
+
+        .top-bar {
+            position: absolute; top: 40px; left: 20px; right: 20px;
+            display: flex; justify-content: space-between; align-items: flex-start; z-index: 10;
+        }
+        .left-area { display: flex; align-items: center; gap: 10px; }
+        .exit-btn {
+            background: rgba(0,0,0,0.5); border: none; color: white;
+            padding: 8px 12px; border-radius: 8px; font-size: 0.9rem; font-weight: bold;
+        }
+        .live-info { display: flex; flex-direction: column; }
+        .live-title { font-weight: bold; font-size: 1.1rem; text-shadow: 1px 1px 2px #000; }
+        .timer { font-size: 0.9rem; color: #ff3b30; font-weight: bold; }
+        
+        .right-area { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+        .viewers {
+            background: rgba(0,0,0,0.5); padding: 5px 10px; border-radius: 12px;
+            font-size: 0.9rem; font-weight: bold; display: flex; align-items: center; gap: 5px;
+        }
+        .btn-group { display: flex; gap: 10px; margin-top: 5px; }
+        .icon-btn {
+            background: rgba(255,255,255,0.2); border: none; color: white;
+            padding: 10px; border-radius: 50%; width: 40px; height: 40px; font-size: 1.2rem;
+            backdrop-filter: blur(5px); display: flex; justify-content: center; align-items: center;
+        }
+
+        #comment-container {
+            position: absolute; bottom: 30px; left: 20px;
+            width: 70%; max-height: 200px; z-index: 10;
+            display: flex; flex-direction: column; gap: 8px;
+            overflow-y: auto; pointer-events: none;
+            -ms-overflow-style: none; 
+            scrollbar-width: none; 
+        }
+        #comment-container::-webkit-scrollbar { display: none; }
+        
+        .comment-line {
+            color: #fff; font-size: 0.95rem; line-height: 1.3;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.8);
+            animation: fadeIn 0.3s ease-out forwards;
+            word-break: break-word;
+        }
+        .comment-id { font-weight: bold; color: #ddd; margin-right: 6px; }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        #emoji-container {
+            position: absolute; bottom: 50px; right: 20px;
+            width: 60px; height: 300px; z-index: 10; pointer-events: none;
+        }
+        .floating-emoji {
+            position: absolute; bottom: 0; font-size: 2rem;
+        }
+        @keyframes floatUp {
+            0% { transform: translateY(0) scale(0.8); opacity: 1; }
+            50% { transform: translateY(-120px) scale(1.2) translateX(-15px); opacity: 0.9; }
+            100% { transform: translateY(-300px) scale(1); opacity: 0; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="setup-screen">
+        <h1>fans live</h1>
+        <input type="text" id="title-input" placeholder="라이브 제목을 입력하세요" autocomplete="off">
+        <button class="start-btn" onclick="askStartLive()">라이브 시작하기</button>
+    </div>
+
+    <div id="countdown-screen">
+        <div class="countdown-number" id="countdown-display">5</div>
+    </div>
+
+    <div id="live-screen">
+        <video id="hidden-video" playsinline webkit-playsinline muted></video>
+        <canvas id="camera-canvas"></canvas>
+        
+        <div class="overlay-top"></div>
+        <div class="overlay-bottom"></div>
+        
+        <div class="top-bar">
+            <div class="left-area">
+                <button class="exit-btn" onclick="stopLive()">종료</button>
+                <div class="live-info">
+                    <div class="live-title" id="display-title">연습방</div>
+                    <div class="timer" id="display-timer">00:00:00</div>
+                </div>
+            </div>
+            
+            <div class="right-area">
+                <div class="viewers">👁 <span id="display-viewers">0</span>명</div>
+                <div class="btn-group">
+                    <button class="icon-btn" onclick="flipCamera()">🔄</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="comment-container"></div>
+        <div id="emoji-container"></div>
+    </div>
+
+    <script>
+        let stream;
+        let currentFacingMode = 'user'; 
+        let timerInterval, viewerInterval, emojiInterval, commentTimeout;
+        let seconds = 0;
+        let viewerCount = 0; 
+        let animationId;
+        let isLive = false;
+
+        const emojis = ['❤️', '🔥', '🥰'];
+
+        // 무려 200개의 만능 갓생 모드 리얼 댓글 세팅 완료!
+        const commentList = [
+            "오늘 라방 켰네!", "˗ˋˏ 우와 ˎˊ˗ 라이브 켰다!!", "알림 뜨자마자 뛰어옴 🏃‍♀️", "안녕하세요!", "오 타이밍 미쳤다",
+            "기다렸어ㅠㅠ", "밥은 먹고 하는거지?", "오늘따라 분위기 짱 좋네", "연습 화이팅!!", "헐 지금 일어났는데 타이밍 굿",
+            "방음 잘 되나보네", "오 뭐야뭐야", "깜짝이야 알림보고 헐레벌떡 옴", "집중력 최고다", "보고 있으니까 힐링된다 ㅠㅠ",
+            "와 벌써 이만큼이나 했어?", "진짜 열심히 한다 대박", "손 진짜 빠르다", "열중할 때 젤 멋있음",
+            "집중하는거 봐 ㅋㅋㅋ", "틀려도 괜찮아! 다시 가보자구", "소리 너무 좋아", "나도 뭔가 하고싶어지네", "오늘 몇 시간 할 예정?",
+            "목이랑 손목 안 아파요? 쉬어가면서 해!", "오늘 폼 미쳤다", "이 부분 너무 좋아", "다시 한 번만 보여주면 안돼?",
+            "듣고 있으니까 잠온다(좋은 뜻)", "뭔가 백색소음 ASMR 같아", "오늘 목표가 뭐야?", "손 안 꼬이는게 신기해", "천천히 해 ㅋㅋㅋ",
+            "물 마시면서 해요!", "쉬엄쉬엄 해요", "집중력 대박", "나도 옆에서 숙제해야겠다", "같이 카공하는 느낌남 ㅋㅋㅋ",
+            "집중 폼 미쳤다", "오늘 유난히 텐션 좋아보이네", "이거 언제쯤 다 할 것 같아?", "멈추는거 귀여움 ㅋㅋㅋ",
+            "내일 날씨 춥대 따뜻하게 입어", "배경 예쁘네", "헐 나도 이따 공부해야하는데", "오늘 하루 어땠어?", "다들 밥 먹었나",
+            "ㅋㅋㅋ 아 웃겨", "화면 짱 선명하네", "무리하지마!", "나 지금 밖인데 이어폰 끼고 보는 중", "데이터 다 써가는데 못 끄겠음",
+            "ㅋㅋㅋㅋ", "ㅠㅠㅠ 너무 좋아", "헉", "헐", "와 미쳤다", "대박", "진짜 최고다", "계속 켜주면 안돼? ㅠㅠ",
+            "배터리 5퍼인데 충전기 꽂고 보는 중", "내일 주말이라 다행이다", "나 내일 시험인데 이거 보고있음 망함 ㅋㅋㅋ", "카메라는 뭐 쓰는거야?", 
+            "거치대 뭐 써? 화면 안 흔들리고 좋다", "화면 각도 딱 좋다", "방 분위기 좋다", "멍때리고 보게 됨", "라이브 자주 켜줘 ㅠㅠ", 
+            "알림 켜두길 잘했다", "ㅋㅋㅋ 아까부터 보고있음", "입술 꾹 참는거 봐", "오늘 컨디션 좋아보이네!", "응원할게 화이팅!", 
+            "헐 벌써 시간이 이렇게 됐네", "ㅋㅋㅋㅋㅋㅋ 아", "이 방 사람들 다 착해", "열심히 하는 거 구경하는 게 제일 재밌어", 
+            "노력하는 모습 멋있다", "벌써 시청자 이렇게 많아?", "와 사람 계속 들어오네", "다들 왤케 빨라 ㅋㅋㅋ", "나도 인사해줘!",
+            "ㅠㅠㅠ", "아 힐링된다...", "한숨쉬는거 ㅋㅋㅋ 완전 공감", "오늘도 멋지다 화이팅!", "안녀어엉", "밥 먹었어????", "❤️❤️❤️❤️❤️❤️❤️"; "🥰🥰🥰🥰", "사랑해!!!!", 
+            "대단하다 진짜", "나도 자극받고 가", "오늘 며칠 차야?", "진짜 갓생 산다", "멋지다 멋져", "같이 힘내자!", 
+            "눈 깜빡이는 거 까먹은 거 아님? ㅋㅋ", "스트레칭 한 번 해요~", "거북목 조심!", "나도 덩달아 집중하게 되네", 
+            "bgm 삼아 틀어놓기 딱 좋음", "화면 색감 예쁘다", "필터 씌운 건가?", "방 되게 깔끔하네", "오늘 일정은 어떻게 돼?", 
+            "밥 뭐 먹었어?", "나도 밥 먹어야겠다", "배고프다 ㅠㅠ", "다들 뭐해 ㅋㅋ", "출첵!", "눈팅 중", 
+            "조용히 응원할게", "오래 켜주세요", "중간중간 쉬면서 해", "무리하면 안 돼", "지금 무슨 생각 중? ㅋㅋ", 
+            "집중해서 입 삐죽 나오는 거 귀엽", "포기하지 마!", "조금만 더 힘내자", "최고다 최고", "완전 멋있음", 
+            "방금 하품 참은 거 같은데 ㅋㅋ", "물 한 잔 마시고 해!", "눈 아프겠다", "수고가 많아", "이런 열정 부럽다", 
+            "저도 옆에서 책 폈어요", "이 방 완전 자극 맛집이네", "시간 순삭...", "벌써 1시간 지남?", "나 왜 이거 계속 보고 있지 ㅋㅋㅋ", 
+            "멍때리다 시간 다 감", "오오", "ㅎㅇㅎㅇ", "안녕하세요 다들", "새로 오신 분들 반가워요", "시청자 수 왜이리 많아 ㄷㄷ", 
+            "진짜 인기 많네", "알고리즘 탔나?", "대박이다 진짜", "짱이다", "우와아아", "오랜만이야!", "자주 올게", 
+            "구독 눌렀어", "좋아요 꾹", "🔥", "❤️❤️", "🥰🥰🥰", "화이팅 화이팅", "할 수 있다!", 
+            "오늘 목표 무조건 달성각", "폼 미쳤다 진짜", "저도 같이 갓생 살게요", "너무 보기 좋다", "이런 라방 자주 켜주면 좋겠다", 
+            "매일 올게", "끝까지 가보자고", "수고했어 오늘도", "나 먼저 갈게 안녕 ㅠㅠ", "내일 또 올게!", "다들 화이팅", 
+            "오늘 하루도 수고했어!", "마지막까지 힘내!", "진짜 리스펙", "어떻게 저렇게 집중하지", "딴짓 안 하는 거 대박", 
+            "핸드폰 압수당한 거 아님? ㅋㅋ", "대리 집중 굿", "여기 분위기 너무 좋아", "마음이 편안해진다", "차분해져서 좋아", 
+            "이거 틀어놓고 내 일 하는 중", "작업 능률 올라감 ㅋㅋㅋ", "나도 내일은 꼭 갓생을...", "내일부터 다이어트 ㅋㅋㅋ", "다들 퇴근했어?", 
+            "화이팅 해보자고!", "기지개 한 번 켜!", "어깨 한번 돌리자", "진짜 안 지치나 체력 대박", "밥 든든하게 먹고 해", 
+            "건강 챙기면서 해!", "오늘 룩 예쁘다", "분위기 찰떡이네", "오늘 라이브 찢었다", "아 웃겨 ㅋㅋㅋㅋㅋ", "ㅋㅋㅋㅋㅋㅋㅋㅋㅋ", 
+            "와우", "헐랭", "폼 미쳤다", "인정", "ㅇㅈㅇㅈ", "완전 공감", "대박적", "미쳤다리", "짱", "최고", 
+            "힐링 그 자체", "안 자고 보길 잘했다", "다들 안 자고 뭐해 ㅋㅋㅋ", "나도 가야되는데 못 끄겠네", "이 방 중독성 있음", 
+            "자꾸 생각나서 들어옴 ㅋㅋㅋ", "내일 일찍 일어나야 하는데 망했다", "오늘 하루도 끝!", "다들 굿밤", "좋은 밤 보내", "수고했어!!"
+        ];
+
+        function askStartLive() {
+            const title = document.getElementById('title-input').value;
+            if (!title) {
+                alert("라이브 제목을 입력해주세요!");
+                return;
+            }
+            if (confirm(`'${title}'\n라이브를 시작하시겠습니까?`)) {
+                startCountdown(title);
+            }
+        }
+
+        function startCountdown(title) {
+            document.getElementById('setup-screen').style.display = 'none';
+            const countdownScreen = document.getElementById('countdown-screen');
+            const countdownDisplay = document.getElementById('countdown-display');
+            
+            countdownScreen.style.display = 'flex';
+            
+            let count = 5;
+            countdownDisplay.innerText = count;
+            
+            const countdownInterval = setInterval(() => {
+                count--;
+                if (count > 0) {
+                    countdownDisplay.innerText = count;
+                } else {
+                    clearInterval(countdownInterval);
+                    countdownScreen.style.display = 'none';
+                    startLive(title);
+                }
+            }, 1000); 
+        }
+
+        async function startLive(title) {
+            document.getElementById('live-screen').style.display = 'block';
+            document.getElementById('display-title').innerText = title;
+            isLive = true;
+
+            await startCamera();
+            
+            seconds = 0;
+            viewerCount = 0; 
+            document.getElementById('display-viewers').innerText = "0";
+            
+            timerInterval = setInterval(updateTimer, 1000);
+            viewerInterval = setInterval(updateViewers, 1500); 
+            emojiInterval = setInterval(createEmoji, 250);
+            scheduleNextComment();
+        }
+
+        async function startCamera() {
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+            }
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: currentFacingMode }
+                });
+                
+                const videoEl = document.getElementById('hidden-video');
+                videoEl.srcObject = stream;
+                
+                await videoEl.play();
+                drawToCanvas();
+            } catch (err) {
+                alert("카메라를 켤 수 없습니다. 앱 설정이나 사파 권한에서 카메라를 허용해주세요.");
+            }
+        }
+
+        function drawToCanvas() {
+            const videoEl = document.getElementById('hidden-video');
+            const canvasEl = document.getElementById('camera-canvas');
+            const ctx = canvasEl.getContext('2d');
+
+            videoEl.onloadedmetadata = () => {
+                canvasEl.width = videoEl.videoWidth;
+                canvasEl.height = videoEl.videoHeight;
+            };
+
+            function render() {
+                if (videoEl.readyState === videoEl.HAVE_ENOUGH_DATA) {
+                    ctx.drawImage(videoEl, 0, 0, canvasEl.width, canvasEl.height);
+                }
+                animationId = requestAnimationFrame(render);
+            }
+            render();
+        }
+
+        function flipCamera() {
+            currentFacingMode = currentFacingMode === 'user' ? 'environment' : 'user';
+            startCamera();
+        }
+
+        function updateTimer() {
+            seconds++;
+            const h = String(Math.floor(seconds / 3600)).padStart(2, '0');
+            const m = String(Math.floor((seconds % 3600) / 60)).padStart(2, '0');
+            const s = String(seconds % 60).padStart(2, '0');
+            document.getElementById('display-timer').innerText = `${h}:${m}:${s}`;
+        }
+
+        function updateViewers() {
+            if (viewerCount < 100000) {
+                if (viewerCount === 0) {
+                    viewerCount += Math.floor(Math.random() * 300) + 50; 
+                } else if (viewerCount < 5000) {
+                    viewerCount += Math.floor(Math.random() * 1000) + 500;
+                } else {
+                    viewerCount += Math.floor(Math.random() * 2000) + 1000;
+                }
+                if (viewerCount > 100000) viewerCount = 100000;
+            } else {
+                viewerCount = Math.floor(Math.random() * 10001) + 90000; 
+            }
+
+            let displayStr = '';
+            if (viewerCount >= 10000) {
+                let manValue = (viewerCount / 10000).toFixed(1); 
+                if (manValue.endsWith('.0')) {
+                    manValue = manValue.slice(0, -2);
+                }
+                displayStr = manValue + '만';
+            } else {
+                displayStr = viewerCount.toLocaleString(); 
+            }
+            document.getElementById('display-viewers').innerText = displayStr;
+        }
+
+        function createEmoji() {
+            const container = document.getElementById('emoji-container');
+            const count = Math.floor(Math.random() * 3) + 1; 
+            
+            for(let i=0; i<count; i++) {
+                const emojiEl = document.createElement('div');
+                emojiEl.innerText = emojis[Math.floor(Math.random() * emojis.length)];
+                emojiEl.className = 'floating-emoji';
+                
+                emojiEl.style.right = Math.floor(Math.random() * 40) + 'px';
+                
+                const animDuration = (Math.random() * 1 + 2).toFixed(1); 
+                emojiEl.style.animation = `floatUp ${animDuration}s ease-out forwards`;
+                
+                container.appendChild(emojiEl);
+
+                setTimeout(() => {
+                    emojiEl.remove();
+                }, animDuration * 1000);
+            }
+        }
+
+        function generateRandomID() {
+            const chars = 'abcdefghijklmnopqrstuvwxyz0123456789_';
+            let id = '';
+            const length = Math.floor(Math.random() * 5) + 4; 
+            for (let i = 0; i < length; i++) {
+                id += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            return id;
+        }
+
+        function addComment() {
+            if (!isLive) return;
+            
+            const container = document.getElementById('comment-container');
+            const commentEl = document.createElement('div');
+            commentEl.className = 'comment-line';
+
+            const randomID = generateRandomID();
+            const randomText = commentList[Math.floor(Math.random() * commentList.length)];
+
+            commentEl.innerHTML = `<span class="comment-id">${randomID}</span><span>${randomText}</span>`;
+            container.appendChild(commentEl);
+
+            if (container.children.length > 30) {
+                container.removeChild(container.firstChild);
+            }
+
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function scheduleNextComment() {
+            if (!isLive) return;
+            addComment();
+            const nextTime = Math.floor(Math.random() * 1500) + 500;
+            commentTimeout = setTimeout(scheduleNextComment, nextTime);
+        }
+
+        function stopLive() {
+            if(confirm("방송을 정말 종료할까?")) {
+                isLive = false;
+                clearInterval(timerInterval);
+                clearInterval(viewerInterval);
+                clearInterval(emojiInterval);
+                clearTimeout(commentTimeout);
+                cancelAnimationFrame(animationId);
+                
+                if (stream) {
+                    stream.getTracks().forEach(track => track.stop());
+                }
+
+                document.getElementById('setup-screen').style.display = 'flex';
+                document.getElementById('live-screen').style.display = 'none';
+                document.getElementById('title-input').value = '';
+                document.getElementById('emoji-container').innerHTML = '';
+                document.getElementById('comment-container').innerHTML = '';
+                
+                const canvasEl = document.getElementById('camera-canvas');
+                const ctx = canvasEl.getContext('2d');
+                ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+            }
+        }
+    </script>
+</body>
+</html>
